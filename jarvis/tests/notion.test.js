@@ -22,8 +22,8 @@ async function setup({ version = '2022-06-28', token, llm = fakeLLM() } = {}) {
 for (const version of ['2022-06-28', '2025-09-03']) {
   test(`[${version}] first start builds the second brain and copies memory into it`, async () => {
     const { notion, sync } = await setup({ version });
-    assert.deepEqual([...notion.dbs.values()].map((d) => d.title).sort(), ['Ask Jarvis', 'Daily Notes', 'Priorities', 'Receipts', 'Reports', 'Tasks']);
-    assert.deepEqual(notion.titles('Priorities'), ['Land my next QA leadership role', 'Sharpen AI-in-testing skills (one hands-on experiment a week)', 'Keep interview stories and resume current']);
+    assert.deepEqual([...notion.dbs.values()].map((d) => d.title).sort(), ['Ask Jarvis', 'Daily Notes', 'Memory', 'Priorities', 'Receipts', 'Reports', 'Tasks']);
+    assert.deepEqual(notion.titles('Priorities'), ['Look after my health (sleep, move every day)', 'Make progress on my main goal this month', 'Time with family and friends']);
     assert.equal(notion.titles('Tasks').length, 3);
     assert.ok(notion.profilePage().children.some((b) => b.type === 'heading_2'));
     const st = sync.status();
@@ -47,6 +47,21 @@ for (const version of ['2022-06-28', '2025-09-03']) {
     assert.equal(notion.rows('Daily Notes').length, 1, 'one page per day');
   });
 
+  test(`[${version}] facts you ask Jarvis to remember live in the Notion Memory database`, async () => {
+    const { notion, vault, sync, brain } = await setup({ version });
+    await brain.ask({ text: 'remember that I am vegetarian' });
+    await brain.ask({ text: 'remember that my car insurance renews in March' });
+    await sync.idle();
+    assert.deepEqual(notion.titles('Memory'), ['I am vegetarian', 'my car insurance renews in March']);
+    await brain.ask({ text: 'forget car insurance' });
+    await sync.idle();
+    assert.deepEqual(notion.titles('Memory'), ['I am vegetarian']);
+    notion.userAddRow('Memory', { Fact: { title: [{ text: { content: 'Meera starts school in June' } }] } });
+    await sync.enqueue(() => sync.poll());
+    assert.deepEqual(vault.facts().map((f) => f.text), ['I am vegetarian', 'Meera starts school in June']);
+    assert.match((await brain.ask({ text: 'what do you know about me?' })).reply, /Meera starts school/);
+  });
+
   test(`[${version}] what you edit in Notion flows back to Jarvis`, async () => {
     const { notion, vault, sync, brain, llm } = await setup({ version });
     const first = notion.rows('Tasks')[0];
@@ -58,7 +73,7 @@ for (const version of ['2022-06-28', '2025-09-03']) {
     await sync.enqueue(() => sync.poll());
     assert.ok(vault.tasks().some((t) => t.text === 'Book mock interview' && !t.done));
     assert.ok(vault.tasks().find((t) => t.text === notion.plainOf(first.properties.Task)).done);
-    assert.equal(vault.priorities()[0], 'Keep interview stories and resume current');
+    assert.equal(vault.priorities()[0], 'Time with family and friends');
     assert.match(vault.read('Memory/Profile.md'), /team of 9 SDETs/);
     await brain.ask({ text: 'explain shift-left' });
     assert.match(llm.calls.find((c) => c[0] === 'quick')[2], /team of 9 SDETs/, 'Tier 2 sees the Notion profile');
@@ -72,7 +87,7 @@ for (const version of ['2022-06-28', '2025-09-03']) {
     const row = notion.pages.get(ready).properties;
     assert.equal(row.Status.select.name, 'Done');
     assert.equal(row.Tier.select.name, 'Tier 1');
-    assert.match(notion.plainOf(row.Reply), /Land my next QA leadership role/);
+    assert.match(notion.plainOf(row.Reply), /Look after my health/);
     assert.equal(notion.pages.get(draft).properties.Status, undefined, 'not sent yet, not touched');
     await sync.enqueue(() => sync.poll());
     assert.ok(notion.rows('Receipts').filter((r) => r.properties.From.select.name === 'notion').length === 1, 'answered once');
@@ -98,7 +113,7 @@ test('a restart reuses the same Notion databases', async () => {
   const { notion, vault, cfg, brain } = await setup();
   const client = new NotionClient({ token: notion.token, version: cfg.notion.apiVersion, fetchImpl: notion.fetchImpl, minGapMs: 0 });
   await new NotionSync({ cfg, vault, brain, client }).start({ pollSeconds: 0 });
-  assert.equal(notion.dbs.size, 6);
+  assert.equal(notion.dbs.size, 7);
 });
 
 test('a wrong token gives a clear message instead of crashing', async () => {

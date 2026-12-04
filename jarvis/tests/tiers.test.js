@@ -19,7 +19,7 @@ test('tier 1 answers from the vault with no AI call, and leaves a receipt', asyn
   const { brain, llm, vault } = setup();
   const r = await brain.ask({ text: 'what are my priorities?', source: 'hud' });
   assert.equal(r.tier, 1);
-  assert.match(r.reply, /1\. Land my next QA leadership role/);
+  assert.match(r.reply, /1\. Look after my health/);
   assert.equal(llm.calls.length, 0);
   assert.equal(vault.receipts().length, 1);
   assert.match(vault.read(`Conversations/${vault.receipts()[0] && new Date().toLocaleDateString('sv')}.md`), /what are my priorities/);
@@ -72,14 +72,14 @@ test('tier 3 via Claude Code: streams the terminal, saves the report, logs the d
     { type: 'result', subtype: 'success', result: '# Jobs\n\nTwelve roles fit you; three stand out.\n\n| a | b |', total_cost_usd: 0.42 },
   ]);
   const { brain, vault, events, jobs } = setup({ spawnImpl, cfgExtra: { tier3: { ...testConfig(tmpVault()).tier3, claudeCommand: process.execPath } } });
-  const r = await brain.ask({ text: 'run job-hunt-scan: remote only' });
+  const r = await brain.ask({ text: 'run job-search: remote only' });
   assert.equal(r.tier, 3);
   await waitFor(() => jobs.get(r.jobId).status === 'done');
   const job = jobs.get(r.jobId);
   assert.equal(job.worker, 'claude');
   assert.equal(job.costUsd, 0.42);
   assert.equal(job.summary, 'Twelve roles fit you; three stand out.');
-  assert.match(vault.read(job.report), /title: "Job hunt scan"/);
+  assert.match(vault.read(job.report), /title: "Job search"/);
   assert.match(vault.read(vault.dailyPath()), /report ready: \[\[Reports\//);
   const { args } = spawnImpl.calls[0];
   assert.equal(args[0], '-p');

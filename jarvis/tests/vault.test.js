@@ -7,7 +7,7 @@ test('first run copies the starter vault (profile, priorities, skills)', () => {
   const v = tmpVault();
   assert.ok(v.exists('Memory/Profile.md'));
   assert.equal(v.priorities().length, 3);
-  assert.ok(v.skills().some((s) => s.id === 'job-hunt-scan'));
+  assert.ok(v.skills().some((s) => s.id === 'job-search'));
 });
 
 test('ensure() never overwrites the user\'s files', () => {

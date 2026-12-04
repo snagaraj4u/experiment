@@ -3,6 +3,8 @@
 // jarvis doctor           checks everything and says what to fix
 // jarvis ask "<text>"     talk to a running Bridge from the terminal
 // jarvis notion           connect (or reconnect) your Notion second brain
+// jarvis packs            list the skill packs you can add
+// jarvis add-pack <name>  copy a skill pack into your vault (e.g. student, small-business, qa-leadership)
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
@@ -10,13 +12,15 @@ import { stdin, stdout } from 'node:process';
 import { ROOT, loadConfig, DEFAULTS } from '../bridge/config.js';
 import { findCommand } from '../bridge/util.js';
 import { NotionClient, pageIdFrom } from '../bridge/notion.js';
+import { Vault } from '../bridge/vault.js';
+import { listPacks, addPack } from '../bridge/packs.js';
 
 const C = { ok: (s) => `\x1b[36m✔\x1b[0m ${s}`, bad: (s) => `\x1b[35m✘\x1b[0m ${s}`, info: (s) => `\x1b[2m${s}\x1b[0m`, b: (s) => `\x1b[1m${s}\x1b[0m` };
 const [, , cmd, ...rest] = process.argv;
 
-const commands = { setup, doctor, ask, notion: notionOnly };
+const commands = { setup, doctor, ask, notion: notionOnly, packs, 'add-pack': addPackCmd };
 if (!commands[cmd]) {
-  console.log(`Usage:\n  npm run setup        guided setup\n  npm run doctor       check everything\n  npm start            start Jarvis\n  node bin/jarvis.js ask "what are my priorities?"\n  node bin/jarvis.js notion     connect your Notion second brain`);
+  console.log(`Usage:\n  npm run setup        guided setup\n  npm run doctor       check everything\n  npm start            start Jarvis\n  node bin/jarvis.js ask "what are my priorities?"\n  node bin/jarvis.js notion     connect your Notion second brain\n  node bin/jarvis.js packs      list skill packs\n  node bin/jarvis.js add-pack student   add a skill pack to your vault`);
   process.exit(cmd ? 1 : 0);
 }
 await commands[cmd](...rest);
@@ -66,9 +70,21 @@ async function setup() {
   if (await yes('   Run your morning brief automatically on weekdays?', true)) {
     schedules.push({ skill: 'morning-brief', at: await q('   At what time? (24h, HH:MM)', '07:30'), days: 'weekdays' });
   }
-  if (await yes('   Run the AI-in-testing digest every Monday?', false)) schedules.push({ skill: 'ai-testing-digest', at: '08:00', days: 'mon' });
-  if (await yes('   Run the job hunt scan on Monday, Wednesday and Friday?', false)) schedules.push({ skill: 'job-hunt-scan', at: '09:00', days: 'mon,wed,fri' });
+  if (await yes('   Run a weekly review every Friday afternoon?', false)) schedules.push({ skill: 'weekly-review', at: '17:00', days: 'fri' });
   cfg.schedules = schedules;
+
+  const packList = listPacks();
+  if (packList.length) {
+    console.log(C.info(`   Extra skill packs: ${packList.map((p) => `${p.name} (${p.skills.join(', ')})`).join('; ')}`));
+    const want = (await q('   Add any? Type names separated by commas, or press Enter for none', '')).split(',').map((x) => x.trim()).filter(Boolean);
+    if (want.length) {
+      const vault = new Vault(path.resolve(ROOT, cfg.vaultPath || DEFAULTS.vaultPath), { templateDir: path.join(ROOT, 'vault-template') }).ensure();
+      for (const name of want) {
+        const res = addPack(vault, name);
+        console.log(res ? C.ok(`Added the ${res.pack} pack${res.added.length ? `: ${res.added.join(', ')}` : ' (already there)'}`) : C.bad(`No pack called "${name}"`));
+      }
+    }
+  }
 
   fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2) + '\n');
   console.log(C.ok(`\nSaved ${path.relative(process.cwd(), cfgFile) || cfgFile}`));
@@ -173,4 +189,24 @@ async function ask(...words) {
     const j = await res.json();
     console.log(`${C.info(`[tier ${j.tier} · ${j.reason} · ${j.ms} ms]`)}\n${j.reply ?? j.error}`);
   } catch { console.log(C.bad('The Bridge is not running. Start it with  npm start')); process.exitCode = 1; }
+}
+
+async function packs() {
+  const list = listPacks();
+  if (!list.length) { console.log('No skill packs found in skill-packs/.'); return; }
+  console.log(C.b('Skill packs'));
+  for (const p of list) console.log(`  ${C.b(p.name.padEnd(16))} ${p.skills.join(', ')}`);
+  console.log(C.info('\nAdd one with: node bin/jarvis.js add-pack <name>   (or say "add the <name> pack" to Jarvis)'));
+}
+
+async function addPackCmd() {
+  const name = rest.join(' ').trim();
+  if (!name) { await packs(); return; }
+  const cfg = loadConfig();
+  const vault = new Vault(cfg.vaultPath, { templateDir: path.join(ROOT, 'vault-template') }).ensure();
+  const res = addPack(vault, name);
+  if (!res) { console.log(C.bad(`No pack called "${name}".`)); await packs(); process.exitCode = 1; return; }
+  if (res.added.length) console.log(C.ok(`Added the ${res.pack} pack: ${res.added.join(', ')}`));
+  if (res.skipped.length) console.log(C.info(`Kept your existing ${res.skipped.join(', ')}`));
+  if (!res.added.length && !res.skipped.length) console.log(C.info('Nothing to add.'));
 }

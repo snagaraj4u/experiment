@@ -180,6 +180,37 @@ export class Vault extends EventEmitter {
     return hit;
   }
 
+  // ---- Facts you asked Jarvis to remember ---------------------------------
+  facts() {
+    return this.read('Memory/Facts.md').split(/\r?\n/)
+      .map((l) => /^\s*[-*]\s+(.+?)\s*$/.exec(l)?.[1]).filter(Boolean)
+      .map((l) => { const m = /^(.*?)\s+_\((\d{4}-\d{2}-\d{2})\)_$/.exec(l); return m ? { text: m[1], added: m[2] } : { text: l, added: null }; });
+  }
+  addFact(text) {
+    const t = String(text).trim().replace(/\.$/, '');
+    if (!t) return null;
+    if (this.facts().some((f) => f.text.toLowerCase() === t.toLowerCase())) return { text: t, duplicate: true };
+    const cur = this.read('Memory/Facts.md', FACTS_HEADER);
+    this.write('Memory/Facts.md', cur.replace(/\s*$/, '\n') + `- ${t} _(${localDate()})_\n`);
+    this.emit('change', { kind: 'fact_added', text: t });
+    return { text: t, added: localDate() };
+  }
+  // Forget every fact that contains the words given. Returns the facts removed.
+  removeFact(query) {
+    const words = String(query).toLowerCase().split(/\W+/).filter((w) => w.length > 2 && !STOP.has(w));
+    const q = String(query).toLowerCase().trim();
+    const all = this.facts();
+    const gone = all.filter((f) => f.text.toLowerCase().includes(q) || (words.length && words.every((w) => f.text.toLowerCase().includes(w))));
+    if (!gone.length) return [];
+    this.writeFactsMirror(all.filter((f) => !gone.includes(f)));
+    for (const f of gone) this.emit('change', { kind: 'fact_removed', text: f.text });
+    return gone;
+  }
+  // Rewrite Facts.md from another source of truth (Notion). Does not announce a change.
+  writeFactsMirror(facts) {
+    this.write('Memory/Facts.md', FACTS_HEADER + facts.map((f) => `- ${f.text}${f.added ? ` _(${f.added})_` : ''}\n`).join(''));
+  }
+
   // ---- Memory of what happened ------------------------------------------
   logConversation({ source, user, reply, tier }) {
     const rel = `Conversations/${localDate()}.md`;
@@ -263,9 +294,11 @@ export class Vault extends EventEmitter {
     const profile = this.read('Memory/Profile.md').trim();
     const pri = this.priorities();
     const open = this.tasks().filter((t) => !t.done).slice(0, 15).map((t) => `- ${t.text}`);
+    const facts = this.facts().slice(-40).map((f) => `- ${f.text}`);
     const today = this.read(this.dailyPath()).trim();
     const parts = [
       profile && `<profile>\n${profile}\n</profile>`,
+      facts.length && `<things_you_asked_me_to_remember>\n${facts.join('\n')}\n</things_you_asked_me_to_remember>`,
       pri.length && `<priorities>\n${pri.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n</priorities>`,
       open.length && `<open_tasks>\n${open.join('\n')}\n</open_tasks>`,
       today && `<today_note>\n${today}\n</today_note>`,
@@ -273,5 +306,7 @@ export class Vault extends EventEmitter {
     return parts.length > maxChars ? parts.slice(0, maxChars) + '\n…' : parts;
   }
 }
+
+const FACTS_HEADER = '# Facts\n\n<!-- Things you asked Jarvis to remember. Say "remember that …", "what do you know about me?", "forget …". -->\n';
 
 const STOP = new Set('the and for are but not you your with what when where which who how why this that from have has was were will would can could should about into over than then them they there their our out all any did does doing done get got just like make more most much need some such very want also me my is it of on in to a an be or at by as so if do up'.split(' '));

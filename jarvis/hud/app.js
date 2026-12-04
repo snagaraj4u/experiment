@@ -149,6 +149,8 @@
     $('priorities').innerHTML = p.length ? p.map((x) => `<li><span>${esc(x)}</span></li>`).join('') : '<li class="empty">Say "my priorities are: …"</li>';
     const tasks = (dash.tasks || []).slice().sort((a, b) => a.done - b.done).slice(0, 14);
     $('tasks').innerHTML = tasks.length ? tasks.map((t, i) => `<li class="${t.done ? 'done' : ''}"><input type="checkbox" id="task${i}" data-text="${esc(t.text)}" ${t.done ? 'checked disabled' : ''}><label for="task${i}"><span>${esc(t.text)}</span></label></li>`).join('') : '<li class="empty">No tasks yet.</li>';
+    const facts = dash.facts || [];
+    $('facts').innerHTML = facts.length ? facts.slice(-12).reverse().map((f) => `<li title="${esc(f.added ? `Saved ${f.added}` : '')}"><span>${esc(f.text)}</span><button data-forget="${esc(f.text)}" aria-label="Forget this">×</button></li>`).join('') : '<li class="empty">Say "remember that …"</li>';
     $('skills').innerHTML = (dash.skills || []).map((s) => `<button data-skill="${esc(s.id)}" title="${esc(s.description)}">${esc(s.name)}</button>`).join('') || '<div class="empty">Add skills to the Skills folder.</div>';
   }
   $('tasks').addEventListener('change', async (e) => {
@@ -158,6 +160,10 @@
     e.preventDefault();
     const v = $('taskInput').value.trim(); if (!v) return;
     $('taskInput').value = ''; await bridge.addTask(v); refresh();
+  });
+  $('facts').addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-forget]'); if (!b) return;
+    await bridge.ask(`forget ${b.dataset.forget}`, SOURCE); refresh();
   });
   $('skills').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-skill]'); if (!b) return;
@@ -410,7 +416,7 @@
     }
     const running = (dash.jobs || []).find((j) => j.status === 'running');
     if (running) openJobTab(running.id, { focus: activeTab === 'jobs' });
-    if (!dash.conversation?.length) system(`Hello. I'm ${status.name || 'Jarvis'}. Ask "what are my priorities?", "summarize today's AI news", or click a skill on the left.`);
+    if (!dash.conversation?.length) system(`Hello. I'm ${status.name || 'Jarvis'}. Ask me anything — "explain inflation simply", "what's the weather tomorrow?", "plan a weekend in Lisbon", "18% tip on 64", "remember that I'm vegetarian" — or click a skill on the left.`);
     setState('idle');
   }
   boot();

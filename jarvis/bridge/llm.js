@@ -37,27 +37,47 @@ export class LLM {
   }
 
   // Stream a short answer. onText receives each piece of text as it arrives.
-  async quick({ system, messages, onText, signal }) {
-    if (!this.hasApi && this.cliPath) return this.quickViaCli({ system, messages, onText, signal });
-    const stream = this.client.messages.stream({
+  // web: true lets the model search the web first (weather, prices, scores, "latest …").
+  async quick({ system, messages, onText, signal, web = false }) {
+    if (!this.hasApi && this.cliPath) return this.quickViaCli({ system, messages, onText, signal, web });
+    const base = {
       model: this.cfg.models.quick,
       max_tokens: 4000,
       output_config: { effort: 'low' },
       system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
-      messages,
-    }, { signal });
-    if (onText) stream.on('text', (delta) => onText(delta));
-    const msg = await stream.finalMessage();
-    if (msg.stop_reason === 'refusal') throw new Error('Claude declined to answer that one.');
-    return textOf(msg);
+    };
+    const run = async (tools) => {
+      const convo = [...messages];
+      let out = '';
+      // pause_turn: the server paused its search loop; send the turn back to let it finish.
+      for (let round = 0; round < 3; round++) {
+        const stream = this.client.messages.stream({ ...base, ...(tools ? { tools } : {}), messages: convo }, { signal });
+        if (onText) stream.on('text', (delta) => onText(delta));
+        const msg = await stream.finalMessage();
+        if (msg.stop_reason === 'refusal') throw new Error('Claude declined to answer that one.');
+        out += textOf(msg);
+        if (msg.stop_reason !== 'pause_turn') break;
+        convo.push({ role: 'assistant', content: msg.content });
+      }
+      return out.trim();
+    };
+    if (!web) return run(null);
+    try {
+      return await run([{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }]);
+    } catch (e) {
+      // Web search not enabled for this account or model: answer without it.
+      if (e?.status === 400 || e?.status === 403) return run(null);
+      throw e;
+    }
   }
 
   // Claude Code in print mode with no tools: about 2 seconds, streams text as it arrives.
-  quickViaCli({ system, messages, onText, signal }) {
+  quickViaCli({ system, messages, onText, signal, web = false }) {
     const history = messages.slice(0, -1).map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`).join('\n\n');
     const last = messages[messages.length - 1]?.content || '';
     const prompt = history ? `<earlier_conversation>\n${history}\n</earlier_conversation>\n\n${last}` : last;
-    const args = ['-p', prompt, '--model', this.cfg.models.quick, '--tools', '', '--strict-mcp-config', '--system-prompt', system,
+    const tools = web ? ['--tools', 'WebSearch,WebFetch', '--allowedTools', 'WebSearch,WebFetch'] : ['--tools', ''];
+    const args = ['-p', prompt, '--model', this.cfg.models.quick, ...tools, '--strict-mcp-config', '--system-prompt', system,
       '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--no-session-persistence'];
     return new Promise((resolve, reject) => {
       const child = spawn(this.cliPath, args, { cwd: os.tmpdir(), env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -71,6 +91,8 @@ export class LLM {
           let ev; try { ev = JSON.parse(line); } catch { continue; }
           const d = ev.type === 'stream_event' && ev.event?.type === 'content_block_delta' && ev.event.delta?.type === 'text_delta' ? ev.event.delta.text : null;
           if (d) { text += d; onText?.(d); }
+          // A new assistant message after a web search: keep the pieces apart.
+          if (ev.type === 'stream_event' && ev.event?.type === 'message_start' && text && !/\s$/.test(text)) { text += '\n\n'; onText?.('\n\n'); }
           if (ev.type === 'result') { result = ev; }
         }
       });
@@ -79,7 +101,8 @@ export class LLM {
       child.on('close', (code) => {
         if (result?.is_error) return reject(new Error(String(result.result || 'Claude Code reported an error')));
         if (code !== 0 && !text) return reject(new Error(`Claude Code exited with code ${code}: ${err.slice(-300)}`));
-        resolve((text || result?.result || '').trim());
+        // With web search the stream also holds "let me look that up" chatter; the result is just the answer.
+        resolve(((web && result?.result) || text || result?.result || '').trim());
       });
     });
   }
@@ -95,7 +118,7 @@ export class LLM {
       output_config: { effort: 'low' },
       system: `You route requests for a personal assistant to one of three tiers.
 Tier 1: answered from the user's saved notes, tasks and priorities with no AI (lookups, adding/ticking tasks, saving a note).
-Tier 2: a quick answer a fast model can give in one go (explain, summarize, draft a short message, today's news).
+Tier 2: a quick answer a fast model can give in one go, on any topic (explain, advise, define, summarize, draft a short message, today's news, weather, prices, scores — it can do a quick web search).
 Tier 3: real work that takes minutes: research across many sources, writing a report or document, multi-step jobs, using email/calendar/drive, or running one of the saved skills.
 Saved skills:
 ${skillList}

@@ -52,6 +52,12 @@ h2:first-child{margin-top:0}
 .skills{display:flex;flex-wrap:wrap;gap:6px}
 .skills button{border:1px solid var(--line);background:none;border-radius:99px;padding:6px 11px;font-size:13px;min-height:34px;text-align:left}
 .skills button:hover{border-color:var(--t3);color:var(--t3)}
+.facts{list-style:none;margin:0;padding:0;max-height:180px;overflow:auto}
+.facts li{display:flex;gap:8px;align-items:flex-start;padding:5px 0;font-size:14px}
+.facts li::before{content:"•";color:var(--t1)}
+.facts li span{flex:1}
+.facts button{border:none;background:none;color:var(--dim);font-size:16px;line-height:1;padding:0 4px;min-height:24px}
+.facts button:hover{color:var(--t3)}
 .empty{color:var(--dim);font-size:14px;padding:6px 0}
 .center{display:grid;grid-template-rows:minmax(220px,40%) auto minmax(0,1fr) auto;padding:0}
 .core{position:relative;cursor:pointer}

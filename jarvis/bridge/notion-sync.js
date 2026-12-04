@@ -4,12 +4,13 @@
 //   👤 Profile            a page you edit in Notion; Jarvis reads it before every answer
 //   🎯 Priorities         one row per priority, ordered by Rank
 //   ✅ Tasks              tick Done in Notion or say "done: …" to Jarvis; both stay in step
+//   🧠 Memory             facts you asked Jarvis to remember ("remember that …"); add or delete rows in Notion too
 //   📅 Daily Notes        one page per day; Jarvis appends notes and its log
 //   📄 Reports            every Tier 3 report, as a full Notion page
 //   🧾 Receipts           one row per request: tier, engine, time taken
 //   💬 Ask Jarvis         the Notion front door: type a request, tick Send, the reply appears in the row
 //
-// Who owns what: Notion owns Profile, Priorities and Tasks (edit them there; Jarvis mirrors them
+// Who owns what: Notion owns Profile, Priorities, Tasks and Memory (edit them there; Jarvis mirrors them
 // into the local vault every poll). Jarvis owns Daily Notes, Reports and Receipts (it writes them).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,6 +19,7 @@ import { localDate, localTime } from './vault.js';
 
 const SCHEMAS = {
   tasks: { title: 'Tasks', emoji: '✅', properties: { Task: { title: {} }, Done: { checkbox: {} }, Completed: { date: {} } } },
+  memory: { title: 'Memory', emoji: '🧠', properties: { Fact: { title: {} }, Added: { date: {} } } },
   priorities: { title: 'Priorities', emoji: '🎯', properties: { Priority: { title: {} }, Rank: { number: {} } } },
   daily: { title: 'Daily Notes', emoji: '📅', properties: { Day: { title: {} }, Date: { date: {} } } },
   reports: { title: 'Reports', emoji: '📄', properties: { Report: { title: {} }, Created: { date: {} }, Skill: { rich_text: {} }, Worker: { select: {} }, Request: { rich_text: {} } } },
@@ -97,6 +99,7 @@ export class NotionSync {
       this.state.dbs[key] = await this.client.createDatabase(this.parent, s.title, s.emoji, s.properties);
       this.save();
       if (key === 'tasks') for (const t of this.vault.tasks()) await this.client.createRow(this.state.dbs.tasks, taskProps(t));
+      if (key === 'memory') for (const f of this.vault.facts()) await this.client.createRow(this.state.dbs.memory, factProps(f));
       if (key === 'priorities') for (const [i, p] of this.vault.priorities().entries()) await this.client.createRow(this.state.dbs.priorities, { Priority: prop.title(p), Rank: prop.num(i + 1) });
       if (key === 'inbox') {
         await this.client.createRow(this.state.dbs.inbox, { Request: prop.title('Example: what are my priorities?  ← type your own request in a new row, then tick Send'), Status: prop.select('Done'), Reply: prop.rich('Replies appear here. Background work also fills in the Report link when it finishes.') });
@@ -118,6 +121,7 @@ export class NotionSync {
     const changed = [];
     if (await this.pullTasks()) changed.push('tasks');
     if (await this.pullPriorities()) changed.push('priorities');
+    if (await this.pullFacts()) changed.push('facts');
     await this.pullProfile();
     await this.checkInbox();
     this.info.ok = true; this.info.error = null; this.info.lastSync = new Date().toISOString();
@@ -141,6 +145,17 @@ export class NotionSync {
     if (this.pendingPushes > 0) return false;
     if (JSON.stringify(items) === JSON.stringify(this.vault.priorities())) return false;
     this.vault.setPriorities(items, { silent: true });
+    return true;
+  }
+
+  async pullFacts() {
+    if (!this.state.dbs.memory) return false;
+    const rows = await this.client.query(this.state.dbs.memory, { sorts: [{ timestamp: 'created_time', direction: 'ascending' }] });
+    const facts = rows.map((r) => ({ id: r.id, text: titleOf(r), added: r.properties.Added?.date?.start?.slice(0, 10) || null })).filter((f) => f.text);
+    this.state.factIds = Object.fromEntries(facts.map((f) => [f.text, f.id]));
+    if (this.pendingPushes > 0) return false;
+    if (JSON.stringify(facts.map((f) => f.text)) === JSON.stringify(this.vault.facts().map((f) => f.text))) return false;
+    this.vault.writeFactsMirror(facts);
     return true;
   }
 
@@ -190,6 +205,15 @@ export class NotionSync {
         if (id) await this.client.updatePage(id, { Done: prop.check(true), Completed: prop.date(localDate()) });
         break;
       }
+      case 'fact_added':
+        (this.state.factIds ||= {})[ev.text] = (await this.client.createRow(db.memory, factProps({ text: ev.text, added: localDate() }))).id;
+        break;
+      case 'fact_removed': {
+        let id = this.state.factIds?.[ev.text];
+        if (!id) { await this.pullFacts(); id = this.state.factIds?.[ev.text]; }
+        if (id) { await this.client.trashPage(id); delete this.state.factIds[ev.text]; }
+        break;
+      }
       case 'priorities':
         for (const id of this.state.priorityIds || []) await this.client.trashPage(id);
         this.state.priorityIds = [];
@@ -232,6 +256,10 @@ export class NotionSync {
     this.state.daily[date] = id;
     return id;
   }
+}
+
+function factProps(f) {
+  return { Fact: prop.title(f.text), Added: prop.date(f.added || localDate()) };
 }
 
 function taskProps(t) {

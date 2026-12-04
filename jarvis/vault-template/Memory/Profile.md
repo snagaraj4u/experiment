@@ -1,31 +1,32 @@
 # Profile
 
-<!-- Jarvis reads this before every answer. Replace the examples with your own details. -->
+<!-- Jarvis reads this before every answer. Replace the examples with your own details; leave out anything you'd rather not share. -->
 
 ## About me
-- Role: QA Manager / Quality Engineering Lead
-- Experience: (years, domains — e.g. 12 years; fintech, e-commerce, SaaS)
-- Strengths: test strategy, automation frameworks, building and coaching QA teams, release quality, shift-left practices
-- Tools I know: (e.g. Selenium, Playwright, Cypress, REST Assured, Postman, JMeter/k6, Jenkins/GitHub Actions, Jira/Xray, TestRail)
-- Location / time zone: (city, time zone)
+- Name: (what Jarvis should call you)
+- Location / time zone: (city, time zone — used for weather, local tips and "open now")
+- Languages: (e.g. English, Tamil)
+
+## Work or study
+- What I do: (job, business, or what you're studying)
+- Skills and tools: (the things you know well, so Jarvis doesn't over-explain)
+
+## People
+- (e.g. Partner: Priya · Kids: Arjun (8), Meera (5) · Manager: Sam)
+
+## Interests
+- (e.g. cricket, cooking South Indian food, sci-fi books, hiking)
+
+## Health and food
+- (e.g. vegetarian, allergic to peanuts, training for a 10k — only what you want Jarvis to consider)
+
+## Money
+- (e.g. currency INR, saving for a house, monthly budget ~)
 
 ## What I'm working toward
-- (e.g. land a QA Manager / Head of QE role at a product company)
-- (e.g. bring AI-assisted testing into my team's workflow)
-
-## Job search preferences (used by job-hunt-scan)
-- Titles: QA Manager, QE Lead, Quality Engineering Manager, Head of QA, Test Manager
-- Locations: (cities, or Remote)
-- Must-haves: (e.g. team leadership, automation ownership)
-- Deal-breakers: (e.g. manual-only, contract under 6 months)
-- Salary floor: (optional)
+- (e.g. a new job, a healthier routine, learning Spanish, growing my side business)
 
 ## How I like answers
 - Short and direct; lead with the answer
-- Use QA terms freely; I don't need basics explained
 - When there are options, recommend one
-
-## Career stories (STAR) — used by interview-prep
-- **Story 1:** (Situation, Task, Action, Result — e.g. cut regression time from 3 days to 4 hours with parallel Playwright runs)
-- **Story 2:** (e.g. turned around an escaped-defect problem with risk-based testing)
-- **Story 3:** (e.g. grew the team from 3 to 10 and introduced quality metrics)
+- Use metric units

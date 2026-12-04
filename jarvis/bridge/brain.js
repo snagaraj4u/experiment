@@ -34,7 +34,7 @@ export class Brain extends EventEmitter {
       r = await route(text, { skills: this.vault.skills(), llm: this.llm });
       emit('route', { tier: r.tier, reason: r.reason, mode: r.mode });
       if (r.tier === 1) {
-        out = handleTier1(r, { vault: this.vault, jobs: this.jobs, cfg: this.cfg, setEngine: (e) => this.saveEngine(e) });
+        out = handleTier1(r, { vault: this.vault, jobs: this.jobs, cfg: this.cfg, setEngine: (e) => this.saveEngine(e), packsDir: this.cfg.packsDir });
       } else if (r.tier === 2) {
         out = await handleTier2(r, { cfg: this.cfg, vault: this.vault, llm: this.llm, onText: (delta) => emit('delta', { delta }) });
       } else {
@@ -52,13 +52,14 @@ export class Brain extends EventEmitter {
       r = r || { tier: 0, reason: 'error' };
     }
 
+    if (out.web) r = { ...r, reason: `${r.reason} · web search` };
     const result = { id, source, text, tier: r.tier, reason: r.reason, mode: r.mode, ms: Date.now() - t0, ok, ...out };
     result.speak = result.speak || speakable(result.reply);
     emit('reply', { reply: result.reply, speak: result.speak, tier: r.tier, reason: r.reason, data: result.data, jobId: result.jobId, ms: result.ms, ok });
     if (out.changed) this.emit('event', { type: 'changed', what: out.changed });
     try {
       this.vault.logConversation({ source, user: text, reply: result.reply, tier: r.tier });
-      this.vault.receipt({ source, tier: r.tier, reason: r.reason, engine: r.tier === 3 ? this.jobs.get(result.jobId)?.worker || this.cfg.engine : r.tier === 2 ? this.cfg.models.quick : 'rules', ms: result.ms, ok, text });
+      this.vault.receipt({ source, tier: r.tier, reason: r.reason, engine: r.tier === 3 ? this.jobs.get(result.jobId)?.worker || this.cfg.engine : r.tier === 2 ? `${this.cfg.models.quick}${out.web ? ' + web' : ''}` : 'rules', ms: result.ms, ok, text });
     } catch { /* never fail a reply because logging failed */ }
     return result;
   }
@@ -93,6 +94,7 @@ export class Brain extends EventEmitter {
       status: this.status(),
       priorities: v.priorities(),
       tasks: v.tasks(),
+      facts: v.facts(),
       today: { path: v.ensureDaily(), text: v.read(v.dailyPath()) },
       jobs: this.jobs.list().slice(0, 20),
       receipts: v.receipts().slice(-30),

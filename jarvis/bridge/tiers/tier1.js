@@ -1,13 +1,15 @@
 // Tier 1: rules + saved data. No AI, answers instantly, costs nothing.
 import { localDate, localTime } from '../vault.js';
+import { listPacks, addPack } from '../packs.js';
 
-const HELP = `Here is what I can do:
-• Instant (no AI): "what are my priorities?", "add task: renew passport", "done: passport", "what are my tasks?", "note: call the bank", "what's on today?", "search: test strategy", "jobs status", "switch to codex", "list skills".
-• Quick answers: "summarize today's AI news", "explain contract testing", "draft a quick reply saying yes".
-• Real work in the background: "research the best test automation frameworks for 2027", "run job-hunt-scan", "write a test strategy for a payments API".
+const HELP = `Ask me anything — here's a taste:
+• Instant (no AI): "what are my priorities?", "add task: renew passport", "done: passport", "remember that Priya is allergic to peanuts", "what do you know about me?", "18% tip on 64", "what's on today?", "search: insurance", "list skills".
+• Quick answers: "explain inflation simply", "what's the weather in Chennai tomorrow?", "who won the match last night?", "give me 5 dinner ideas with paneer", "translate 'thank you' into Japanese".
+• Real work in the background: "plan a 4-day trip to Lisbon", "make me a 4-week workout plan", "teach me the basics of investing", "help me decide: rent or buy", "summarize https://…", "research the best laptop under $1000".
+• More skills: "list packs", then "add the student pack".
 Force a tier by starting with /quick or /deep.`;
 
-export function handleTier1(r, { vault, jobs, cfg, setEngine }) {
+export function handleTier1(r, { vault, jobs, cfg, setEngine, packsDir }) {
   const arg = (r.args || [])[0]?.trim();
   switch (r.intent) {
     case 'help':
@@ -62,6 +64,54 @@ export function handleTier1(r, { vault, jobs, cfg, setEngine }) {
     case 'note': {
       vault.addToDaily('Notes', `${localTime()} ${arg}`);
       return { reply: `Noted in today's daily note.`, changed: ['today'] };
+    }
+
+    case 'remember': {
+      const f = vault.addFact(arg);
+      if (!f) return { reply: 'What should I remember?' };
+      if (f.duplicate) return { reply: `I already know that: "${f.text}".` };
+      return { reply: `Got it. I'll remember: "${f.text}".`, speak: 'Got it. I will remember that.', changed: ['facts'] };
+    }
+
+    case 'about_me': {
+      const facts = vault.facts();
+      const profile = vault.read('Memory/Profile.md').split('\n')
+        .filter((l) => /^\s*-\s+\S/.test(l) && !/\((?:e\.g\.|what |city|job|the things)/i.test(l)).slice(0, 8);
+      if (!facts.length && !profile.length) return { reply: 'I don\'t know much about you yet. Fill in your Profile, or tell me things: "remember that I\'m vegetarian".' };
+      return {
+        reply: [
+          profile.length ? `From your profile:\n${profile.map((l) => l.trim()).join('\n')}` : '',
+          facts.length ? `Things you asked me to remember:\n${facts.map((f) => `• ${f.text}`).join('\n')}` : 'You haven\'t asked me to remember anything yet.',
+          'Say "forget …" to remove something.',
+        ].filter(Boolean).join('\n\n'),
+        speak: facts.length ? `I remember ${facts.length} thing${facts.length === 1 ? '' : 's'} you told me, plus your profile. They're on screen.` : 'Your profile is on screen.',
+      };
+    }
+
+    case 'forget': {
+      const gone = vault.removeFact(arg);
+      if (!gone.length) return { reply: `I don't have anything saved about "${arg}".` };
+      return { reply: `Forgotten:\n${gone.map((f) => `• ${f.text}`).join('\n')}`, speak: `Done. I forgot ${gone.length === 1 ? 'that' : `${gone.length} things`}.`, changed: ['facts'] };
+    }
+
+    case 'calc':
+      return { reply: r.calc.text };
+
+    case 'packs': {
+      const packs = listPacks(packsDir);
+      if (!packs.length) return { reply: 'No skill packs found in the skill-packs folder.' };
+      const have = new Set(vault.skills().map((s) => s.id));
+      return {
+        reply: `Skill packs you can add:\n${packs.map((p) => `• ${p.name}${p.files.every((f) => have.has(f.replace(/\.md$/, ''))) ? ' (added)' : ''} — ${p.skills.join(', ')}`).join('\n')}\nSay "add the ${packs[0].name} pack".`,
+        speak: `There are ${packs.length} skill packs. They're on screen.`,
+      };
+    }
+
+    case 'add_pack': {
+      const res = addPack(vault, arg, packsDir);
+      if (!res) return { reply: `I couldn't find a pack called "${arg}". Say "list packs" to see them.` };
+      if (!res.added.length) return { reply: `You already have every skill in the ${res.pack} pack.` };
+      return { reply: `Added the ${res.pack} pack: ${res.added.join(', ')}.${res.skipped.length ? ` (Kept your own ${res.skipped.join(', ')}.)` : ''} Say "list skills" to see them.`, changed: ['skills'] };
     }
 
     case 'today': {

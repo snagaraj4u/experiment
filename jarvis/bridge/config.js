@@ -34,8 +34,15 @@ export const DEFAULTS = {
     kokoroUrl: 'http://127.0.0.1:8880/v1/audio/speech',
     kokoroVoice: 'am_michael',
   },
+  // Quick answers may search the web for things that change: weather, prices, scores, "latest …".
+  quickWeb: true,
   news: {
+    // Headlines for "what's in the news?". Add any RSS or Atom feed. If a topic isn't covered, Jarvis searches the web.
     feeds: [
+      'https://feeds.bbci.co.uk/news/rss.xml',
+      'https://feeds.bbci.co.uk/news/world/rss.xml',
+      'https://feeds.bbci.co.uk/news/business/rss.xml',
+      'https://feeds.bbci.co.uk/news/science_and_environment/rss.xml',
       'https://hnrss.org/frontpage?count=20',
       'https://techcrunch.com/category/artificial-intelligence/feed/',
       'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml',

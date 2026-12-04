@@ -1,7 +1,7 @@
 ---
-name: Job hunt scan
+name: QA job hunt scan
 description: Find fresh QA Manager / QE Lead openings, score them against your profile, and suggest which to apply to
-triggers: [job hunt, find me jobs, find qa jobs, job scan]
+triggers: [find qa jobs, qa job scan]
 ---
 Find current job openings that fit me. Extra instructions from me: {{input}}
 

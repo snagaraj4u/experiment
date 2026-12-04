@@ -29,7 +29,7 @@ export function fakeLLM({ available = true, reply = 'Hello', classify = null } =
     calls,
     available, hasApi: available, backend: available ? 'api' : null,
     classify: async (text) => { calls.push(['classify', text]); return classify; },
-    quick: async ({ system, messages, onText }) => { calls.push(['quick', messages.at(-1).content, system]); onText?.(reply.slice(0, 3)); onText?.(reply.slice(3)); return reply; },
+    quick: async ({ system, messages, onText, web }) => { calls.push(['quick', messages.at(-1).content, system, !!web]); onText?.(reply.slice(0, 3)); onText?.(reply.slice(3)); return reply; },
     deep: async ({ prompt, onText, onStatus }) => { calls.push(['deep', prompt]); onStatus?.('🔎 searching: x'); onText?.('# Report\n\nThe answer is 42.\n'); return '# Report\n\nThe answer is 42.\n'; },
   };
 }
