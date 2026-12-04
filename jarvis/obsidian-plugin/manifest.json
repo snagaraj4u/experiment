@@ -1,0 +1,9 @@
+{
+  "id": "jarvis",
+  "name": "Jarvis",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "Talk to your Jarvis Agentic OS from inside your vault: orb, dashboard and terminal tabs, sharing one brain with the web HUD.",
+  "author": "You",
+  "isDesktopOnly": true
+}

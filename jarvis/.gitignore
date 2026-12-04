@@ -1,0 +1,4 @@
+node_modules/
+vault/
+jarvis.config.json
+.env

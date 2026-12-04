@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis HUD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&family=JetBrains+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><span class="dot" id="bridgeDot"></span><span><b id="appName">Jarvis</b> HUD</span></div>
+    <span class="chip" id="chipQuick" title="Tier 2 model">Quick: <span id="quickModel">—</span></span>
+    <div class="seg" role="group" aria-label="Background engine">
+      <button id="engClaude" aria-pressed="true">Claude</button>
+      <button id="engCodex" aria-pressed="false">Codex</button>
+    </div>
+    <button class="icon-btn" id="voiceBtn" aria-pressed="true" title="Read replies aloud">Voice on</button>
+    <button class="icon-btn" id="wakeBtn" aria-pressed="false" title='Listen for "Jarvis…" continuously (Chrome/Edge)'>Wake word off</button>
+  </header>
+  <div class="banner" id="banner"></div>
+
+  <main class="grid">
+    <aside class="col left" aria-label="Today">
+      <h2>Priorities</h2>
+      <ol class="pri" id="priorities"></ol>
+      <h2>Tasks</h2>
+      <ul class="tasks" id="tasks"></ul>
+      <form class="add" id="addTask"><input id="taskInput" placeholder="Add a task" aria-label="New task"><button>Add</button></form>
+      <h2>Skills</h2>
+      <div class="skills" id="skills"></div>
+    </aside>
+
+    <section class="center" aria-label="Talk to Jarvis">
+      <div class="core" id="core" title="Click to talk"><canvas id="orb"></canvas></div>
+      <div class="state" id="state">Ready. Click the core or press <b>Space</b> to talk.</div>
+      <div class="convo" id="convo" aria-live="polite"></div>
+      <form class="composer" id="composer">
+        <button type="button" class="mic" id="mic" aria-label="Talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <textarea id="input" rows="1" placeholder="Ask anything, e.g. what are my priorities?" aria-label="Message"></textarea>
+        <button class="send" id="send">Send</button>
+      </form>
+    </section>
+
+    <aside class="col right" aria-label="Work">
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div class="pane" id="pane"></div>
+    </aside>
+  </main>
+</div>
+
+<dialog id="reader">
+  <div class="dlg-head"><strong id="readerTitle">Report</strong><button class="btn" id="readerClose">Close</button></div>
+  <div class="doc" id="readerBody"></div>
+</dialog>
+
+<script src="md.js"></script>
+<script src="orb.js"></script>
+<script src="demo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
