@@ -39,13 +39,13 @@ test('engine switch is a tier 1 command', async () => {
 
 test('tier 2 streams deltas and grounds the model in the vault', async () => {
   const { brain, events, llm } = setup();
-  const r = await brain.ask({ text: 'explain contract testing', source: 'obsidian' });
+  const r = await brain.ask({ text: 'explain contract testing', source: 'notion' });
   assert.equal(r.tier, 2);
   assert.equal(r.reply, 'Hello');
   assert.deepEqual(events.filter((e) => e.type === 'delta').map((e) => e.delta), ['Hel', 'lo']);
   const [, , system] = llm.calls.find((c) => c[0] === 'quick');
   assert.match(system, /<priorities>/);
-  assert.ok(events.every((e) => !e.source || e.source === 'obsidian'));
+  assert.ok(events.every((e) => !e.source || e.source === 'notion'));
 });
 
 test('tier 2 without any model says how to fix it instead of failing', async () => {

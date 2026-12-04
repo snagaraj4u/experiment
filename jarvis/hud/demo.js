@@ -29,7 +29,7 @@
       engine: 'claude',
       priorities: ['Land my next QA leadership role', 'Sharpen AI-in-testing skills (one experiment a week)', 'Keep interview stories and resume current'],
       tasks: [
-        { line: 2, done: false, text: 'Fill in Memory/Profile.md so Jarvis knows me' },
+        { line: 2, done: false, text: 'Fill in my Profile page in Notion so Jarvis knows me' },
         { line: 3, done: false, text: 'Prep STAR story on the regression-time win' },
         { line: 4, done: true, text: 'Update LinkedIn headline ✅' },
       ],
@@ -43,16 +43,16 @@
       ].map(([id, name, description]) => ({ id, name, description, triggers: [], tier: 3 })),
       jobs: [{ id: 'demo1', title: 'Test strategy', status: 'done', worker: 'claude', report: 'Reports/sample-test-strategy.md', createdAt: Date.now() - 3600e3, startedAt: Date.now() - 3600e3, endedAt: Date.now() - 3300e3, summary: 'Risk sits in money movement and third-party callbacks.' }],
       logs: { demo1: [['sys', '▶ Test strategy'], ['sys', 'worker: claude CLI · skill: test-strategy'], ['tool', '⚙ Read Memory/Profile.md'], ['tool', '⚙ WebSearch idempotency testing payments API'], ['out', 'Drafting the risk table and test mix…'], ['sys', '✔ saved Reports/sample-test-strategy.md']] },
-      reports: [{ path: 'Reports/sample-test-strategy.md', name: 'sample-test-strategy', mtime: Date.now() - 3300e3 }],
+      reports: [{ path: 'Reports/sample-test-strategy.md', name: 'sample-test-strategy', mtime: Date.now() - 3300e3, notionUrl: 'https://www.notion.so' }],
       receipts: [
         { time: '08:02', source: 'hud', tier: 1, reason: 'rule: priorities', engine: 'rules', ms: 4, ok: true, text: 'what are my priorities?' },
-        { time: '08:05', source: 'obsidian', tier: 2, reason: 'news roundup', engine: 'claude-haiku-5-5', ms: 2310, ok: true, text: "summarize today's AI news" },
+        { time: '08:05', source: 'notion', tier: 2, reason: 'news roundup', engine: 'claude-haiku-5-5', ms: 2310, ok: true, text: "summarize today's AI news" },
         { time: '08:11', source: 'hud', tier: 3, reason: 'skill: Test strategy', engine: 'claude', ms: 41, ok: true, text: 'test strategy for our payments API' },
       ],
       files: { 'Reports/sample-test-strategy.md': SAMPLE_REPORT },
     };
     let n = 0;
-    const status = () => ({ name: 'Jarvis', engine: state.engine, worker: state.engine, workers: { claude: true, codex: true, api: true }, llm: true, models: { quick: 'claude-haiku-5-5', deep: 'claude-opus-5-5' }, speech: { mode: 'browser' }, demo: true });
+    const status = () => ({ notion: { enabled: true, ok: true, home: 'https://www.notion.so', lastSync: new Date().toISOString() }, name: 'Jarvis', engine: state.engine, worker: state.engine, workers: { claude: true, codex: true, api: true }, llm: true, models: { quick: 'claude-haiku-5-5', deep: 'claude-opus-5-5' }, speech: { mode: 'browser' }, demo: true });
 
     function startJob(title, skill) {
       const id = `demo${++n + 1}`;

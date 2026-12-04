@@ -1,5 +1,6 @@
-// THE VAULT: shared memory. Plain markdown files that you can open and edit in Obsidian
-// (or any text editor). Both front doors read and write here through the Bridge.
+// THE VAULT: shared memory. Plain markdown files on your computer — the working copy every tier
+// reads. When Notion is connected, it is mirrored to your Notion "second brain" (see notion-sync.js):
+// the vault announces each change with a 'change' event, and Notion edits flow back in.
 //
 //   Memory/Profile.md      who you are, how you like answers
 //   Memory/Priorities.md   your current priorities (Tier 1 answers "what are my priorities?")
@@ -9,6 +10,7 @@
 //   Conversations/         what you said and what Jarvis answered, per day
 //   Receipts/              one line per request: tier, engine, time taken, outcome
 //   Skills/                reusable jobs, one markdown file each
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -50,8 +52,9 @@ export function parseFrontmatter(text) {
 }
 function unquote(s) { return s.replace(/^["'](.*)["']$/, '$1'); }
 
-export class Vault {
+export class Vault extends EventEmitter {
   constructor(root, { templateDir } = {}) {
+    super();
     this.root = path.resolve(root);
     this.templateDir = templateDir;
   }
@@ -125,13 +128,14 @@ export class Vault {
     const text = this.read(rel);
     const heading = `## ${section}`;
     const idx = text.indexOf(`\n${heading}\n`) >= 0 ? text.indexOf(`\n${heading}\n`) + 1 : text.startsWith(`${heading}\n`) ? 0 : -1;
-    if (idx < 0) { this.write(rel, text.replace(/\s*$/, '\n') + `\n${heading}\n- ${line}\n`); return rel; }
+    if (idx < 0) { this.write(rel, text.replace(/\s*$/, '\n') + `\n${heading}\n- ${line}\n`); this.emit('change', { kind: 'daily', date, section, line }); return rel; }
     const after = idx + heading.length + 1;
     const nextHeading = text.indexOf('\n## ', after);
     const end = nextHeading < 0 ? text.length : nextHeading + 1;
     const block = text.slice(after, end).replace(/\s*$/, '');
     const updated = text.slice(0, after) + (block ? block + '\n' : '') + `- ${line}\n` + (nextHeading < 0 ? '' : '\n' + text.slice(end));
     this.write(rel, updated);
+    this.emit('change', { kind: 'daily', date, section, line });
     return rel;
   }
 
@@ -142,8 +146,9 @@ export class Vault {
       .map((l) => /^\s*(?:[-*]|\d+[.)])\s+(?:\[[ x]\]\s+)?(.+)$/.exec(l)?.[1]?.trim())
       .filter(Boolean);
   }
-  setPriorities(items) {
+  setPriorities(items, { silent = false } = {}) {
     this.write('Memory/Priorities.md', `# Priorities\n\n${items.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n`);
+    if (!silent) this.emit('change', { kind: 'priorities', items });
   }
   tasks() {
     return this.read('Tasks.md').split(/\r?\n/).map((l, line) => {
@@ -154,6 +159,12 @@ export class Vault {
   addTask(text) {
     const cur = this.read('Tasks.md', '# Tasks\n\n');
     this.write('Tasks.md', cur.replace(/\s*$/, '\n') + `- [ ] ${text.trim()}\n`);
+    this.emit('change', { kind: 'task_added', text: text.trim() });
+  }
+  // Rewrite Tasks.md from another source of truth (Notion). Does not announce a change.
+  writeTasksMirror(tasks) {
+    const lines = tasks.map((t) => `- [${t.done ? 'x' : ' '}] ${t.text}${t.done && t.completed ? ` ✅ ${t.completed}` : ''}`);
+    this.write('Tasks.md', `# Tasks\n\n${lines.join('\n')}${lines.length ? '\n' : ''}`);
   }
   // Tick off the first open task whose text contains the words given. Returns the task or null.
   completeTask(query) {
@@ -165,6 +176,7 @@ export class Vault {
     const lines = this.read('Tasks.md').split('\n');
     lines[hit.line] = lines[hit.line].replace('[ ]', '[x]') + ` ✅ ${localDate()}`;
     this.write('Tasks.md', lines.join('\n'));
+    this.emit('change', { kind: 'task_completed', text: hit.text });
     return hit;
   }
 
@@ -189,6 +201,7 @@ export class Vault {
     const rel = `Receipts/${localDate()}.md`;
     if (!this.exists(rel)) this.write(rel, `# Receipts ${localDate()}\n\n| time | from | tier | route | engine | ms | ok | request |\n|---|---|---|---|---|---|---|---|\n`);
     const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ').slice(0, 120);
+    this.emit('change', { kind: 'receipt', r: { ...r, at: new Date().toISOString() } });
     this.append(rel, `| ${localTime()} | ${cell(r.source)} | ${r.tier} | ${cell(r.reason)} | ${cell(r.engine)} | ${r.ms ?? ''} | ${r.ok ? '✅' : '❌'} | ${cell(r.text)} |\n`);
   }
   receipts(date = localDate()) {
@@ -203,6 +216,7 @@ export class Vault {
     const fm = Object.entries({ title, created: new Date().toISOString(), ...meta })
       .map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n');
     this.write(rel, `---\n${fm}\n---\n\n${body.trim()}\n`);
+    this.emit('change', { kind: 'report', path: rel, title, body, meta });
     return rel;
   }
 

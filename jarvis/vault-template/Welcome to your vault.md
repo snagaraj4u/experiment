@@ -1,6 +1,8 @@
 # Welcome to your Jarvis vault
 
-This folder is Jarvis's **shared memory**. Everything is a plain markdown file, so you can read and edit it in Obsidian (open this folder as a vault) or in any text editor.
+This folder is Jarvis's **working memory** on your computer: plain markdown files that every tier reads.
+
+If you connected **Notion** (`npm run setup`), your second brain lives there, and this folder is kept in step with it automatically. Edit your Profile, Priorities and Tasks **in Notion**: Jarvis copies them here every 15 seconds and would overwrite edits made in these files. Without Notion, edit the files here directly.
 
 | Folder / file | What it holds | Who writes it |
 |---|---|---|

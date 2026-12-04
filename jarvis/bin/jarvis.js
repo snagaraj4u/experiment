@@ -2,20 +2,21 @@
 // jarvis setup            guided setup (asks a few questions, writes jarvis.config.json)
 // jarvis doctor           checks everything and says what to fix
 // jarvis ask "<text>"     talk to a running Bridge from the terminal
-// jarvis install-obsidian <vault folder>   copies the Obsidian plugin into a vault
+// jarvis notion           connect (or reconnect) your Notion second brain
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
 import { ROOT, loadConfig, DEFAULTS } from '../bridge/config.js';
 import { findCommand } from '../bridge/util.js';
+import { NotionClient, pageIdFrom } from '../bridge/notion.js';
 
 const C = { ok: (s) => `\x1b[36m✔\x1b[0m ${s}`, bad: (s) => `\x1b[35m✘\x1b[0m ${s}`, info: (s) => `\x1b[2m${s}\x1b[0m`, b: (s) => `\x1b[1m${s}\x1b[0m` };
 const [, , cmd, ...rest] = process.argv;
 
-const commands = { setup, doctor, ask, 'install-obsidian': installObsidian };
+const commands = { setup, doctor, ask, notion: notionOnly };
 if (!commands[cmd]) {
-  console.log(`Usage:\n  npm run setup        guided setup\n  npm run doctor       check everything\n  npm start            start Jarvis\n  node bin/jarvis.js ask "what are my priorities?"\n  node bin/jarvis.js install-obsidian "/path/to/your/vault"`);
+  console.log(`Usage:\n  npm run setup        guided setup\n  npm run doctor       check everything\n  npm start            start Jarvis\n  node bin/jarvis.js ask "what are my priorities?"\n  node bin/jarvis.js notion     connect your Notion second brain`);
   process.exit(cmd ? 1 : 0);
 }
 await commands[cmd](...rest);
@@ -32,7 +33,7 @@ async function setup() {
 
   cfg.name = await q('1. What should your assistant be called?', existing.name || 'Jarvis');
 
-  console.log(C.info('\n   Jarvis keeps its memory in a folder of markdown notes (a "vault").\n   If you already use Obsidian, you can point it at your existing vault; Jarvis only adds its own folders.'));
+  console.log(C.info('\n   Jarvis keeps a working copy of its memory in a local folder of markdown notes (the "vault").\n   Your second brain lives in Notion (next steps); this folder is what the background workers read.'));
   cfg.vaultPath = path.resolve(ROOT, await q('2. Where should the vault live?', existing.vaultPath || './vault'));
 
   const claude = findCommand('claude'); const codex = findCommand('codex');
@@ -57,7 +58,7 @@ async function setup() {
   }
 
   console.log(`\n5. Voice`);
-  console.log(C.info('   "browser" uses your browser\'s built-in voice: nothing to install, works in Chrome and Edge.\n   "local" uses Whisper and Kokoro servers you run yourself (better voice, works in Obsidian too).'));
+  console.log(C.info('   "browser" uses your browser\'s built-in voice: nothing to install, works in Chrome and Edge.\n   "local" uses Whisper and Kokoro servers you run yourself (better voice, private).'));
   cfg.speech = { ...(existing.speech || {}), mode: (await q('   Speech mode (browser/local)', existing.speech?.mode || 'browser')).startsWith('l') ? 'local' : 'browser' };
 
   console.log(`\n6. Routines`);
@@ -72,25 +73,60 @@ async function setup() {
   fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2) + '\n');
   console.log(C.ok(`\nSaved ${path.relative(process.cwd(), cfgFile) || cfgFile}`));
 
-  if (await yes('\n7. Install the Obsidian plugin into this vault?', true)) installObsidian(cfg.vaultPath);
+  if (await yes('\n7. Connect your Notion second brain now?', true)) {
+    await connectNotion(q, cfg);
+    fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2) + '\n');
+  }
   rl.close();
 
   console.log(`\n${C.b('All set.')} Start Jarvis with:  ${C.b('npm start')}
 Then open ${C.b(`http://127.0.0.1:${cfg.port || DEFAULTS.port}`)} in Chrome or Edge.
-First thing to do: open ${C.b(path.join(cfg.vaultPath, 'Memory', 'Profile.md'))} and tell Jarvis about yourself.\n`);
+First thing to do: ${cfg.notion?.enabled ? `open the ${C.b('👤 Profile')} page inside your Jarvis page in Notion` : `open ${C.b(path.join(cfg.vaultPath, 'Memory', 'Profile.md'))}`} and tell Jarvis about yourself.\n`);
 }
 
-function installObsidian(vault) {
-  if (!vault) { console.log('Usage: node bin/jarvis.js install-obsidian "/path/to/vault"'); process.exit(1); }
-  const dest = path.join(path.resolve(vault), '.obsidian', 'plugins', 'jarvis');
-  fs.mkdirSync(dest, { recursive: true });
-  for (const f of ['main.js', 'manifest.json', 'styles.css']) fs.copyFileSync(path.join(ROOT, 'obsidian-plugin', f), path.join(dest, f));
-  const list = path.join(path.resolve(vault), '.obsidian', 'community-plugins.json');
-  let enabled = [];
-  try { enabled = JSON.parse(fs.readFileSync(list, 'utf8')); } catch { /* none yet */ }
-  if (!enabled.includes('jarvis')) fs.writeFileSync(list, JSON.stringify([...enabled, 'jarvis'], null, 2));
-  console.log(C.ok(`Obsidian plugin installed in ${dest}`));
-  console.log(C.info('   In Obsidian: open this folder as a vault → Settings → Community plugins → turn off Restricted mode if asked → enable "Jarvis".'));
+// Guided Notion connection. Saves the token to .env and the page to the config.
+async function connectNotion(q, cfg) {
+  console.log(`
+   ${C.b('Notion second brain')} — 3 steps in your browser:
+   a) Go to https://www.notion.so/profile/integrations (or notion.so/my-integrations) → "New integration" → name it Jarvis →
+      choose your workspace → Save. On its page, copy the "Internal Integration Secret".
+   b) In Notion, create an empty page called "Jarvis" (anywhere you like).
+   c) On that page: ••• (top right) → Connections → search "Jarvis" → Confirm.
+   Then copy the page's link (••• → Copy link) for the question below.
+`);
+  const envFile = path.join(ROOT, '.env');
+  const env = fs.existsSync(envFile) ? fs.readFileSync(envFile, 'utf8') : '';
+  const hadToken = /^NOTION_TOKEN=/m.test(env) || !!process.env.NOTION_TOKEN;
+  const token = (await q(`   Paste the integration secret${hadToken ? ' (Enter keeps the saved one)' : ''}:`, '')).trim();
+  const link = await q('   Paste the link to your Jarvis page:', cfg.notion?.parentPage || '');
+  const page = pageIdFrom(link);
+  if (!page) { console.log(C.bad('That doesn\'t look like a Notion page link. Run  node bin/jarvis.js notion  to try again.')); return false; }
+  const useToken = token || process.env.NOTION_TOKEN || (/^NOTION_TOKEN=(.*)$/m.exec(env)?.[1] ?? '');
+  try {
+    const client = new NotionClient({ token: useToken, version: cfg.notion?.apiVersion || DEFAULTS.notion.apiVersion });
+    const p = await client.getPage(page);
+    console.log(C.ok(`Jarvis can see your page: ${p.url || page}`));
+  } catch (e) {
+    console.log(C.bad(e.status === 401 ? 'Notion rejected that secret. Copy it again from the integration page.'
+      : e.status === 404 ? 'Notion says the page isn\'t shared with the integration. Do step (c), then try again.' : `Couldn't reach Notion: ${e.message}`));
+    console.log(C.info('   Saved anyway; fix it and run  npm run doctor  to check.'));
+  }
+  if (token) {
+    const rest = env.split('\n').filter((l) => l && !l.startsWith('NOTION_TOKEN=')).join('\n');
+    fs.writeFileSync(envFile, `${rest ? `${rest}\n` : ''}NOTION_TOKEN=${token}\n`, { mode: 0o600 });
+  }
+  cfg.notion = { ...(cfg.notion || {}), enabled: true, parentPage: link };
+  console.log(C.ok('Notion connected. On the next  npm start  Jarvis builds your second brain inside that page.'));
+  return true;
+}
+
+async function notionOnly() {
+  const rl = readline.createInterface({ input: stdin, output: stdout });
+  const q = async (question, def = '') => (await rl.question(`${question}${def ? C.info(` [${def}]`) : ''} `)).trim() || def;
+  const cfgFile = path.join(ROOT, 'jarvis.config.json');
+  const cfg = fs.existsSync(cfgFile) ? JSON.parse(fs.readFileSync(cfgFile, 'utf8')) : {};
+  if (await connectNotion(q, cfg)) fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2) + '\n');
+  rl.close();
 }
 
 async function doctor() {
@@ -113,6 +149,15 @@ async function doctor() {
       check(up, `${name} server reachable`, `${name} server not reachable at ${url} (or switch speech mode to "browser")`);
     }
   } else console.log(C.ok('Speech: browser voice (Chrome or Edge recommended)'));
+  if (cfg.notion.enabled) {
+    const token = cfg.notion.token || process.env.NOTION_TOKEN;
+    let ok = false; let why = 'no NOTION_TOKEN in .env';
+    if (token && pageIdFrom(cfg.notion.parentPage)) {
+      try { await new NotionClient({ token, version: cfg.notion.apiVersion, baseUrl: cfg.notion.baseUrl }).getPage(pageIdFrom(cfg.notion.parentPage)); ok = true; }
+      catch (e) { why = e.status === 404 ? 'the Jarvis page is not shared with your integration (••• → Connections)' : e.status === 401 ? 'the token was rejected' : e.message; }
+    } else if (token) why = 'no Jarvis page link set';
+    check(ok, 'Notion second brain reachable', `Notion: ${why}. Run  node bin/jarvis.js notion`);
+  } else console.log(C.info('  Notion not connected (optional): node bin/jarvis.js notion'));
   let running = false; try { running = (await fetch(`http://127.0.0.1:${cfg.port}/api/status`, { signal: AbortSignal.timeout(1000) })).status < 500; } catch { /* not running */ }
   console.log(running ? C.ok(`Bridge running on port ${cfg.port}`) : C.info(`  Bridge not running (start it with  npm start)`));
   console.log(problems ? `\n${problems} thing${problems > 1 ? 's' : ''} to fix.\n` : `\n${C.b('Everything looks good.')}\n`);

@@ -1,6 +1,6 @@
 // THE BRIDGE: one brain for both apps.
-// Takes every request from both front doors (the web HUD and the Obsidian plugin),
-// streams live events back to both, and serves the HUD itself at http://127.0.0.1:7777
+// Takes every request from both front doors (the web HUD and the "Ask Jarvis" inbox in Notion),
+// streams live events back to every open HUD, keeps Notion in step, and serves the HUD at http://127.0.0.1:7777
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,11 +10,12 @@ import { Vault } from './vault.js';
 import { LLM } from './llm.js';
 import { Brain } from './brain.js';
 import { Speech } from './speech.js';
+import { NotionSync } from './notion-sync.js';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon' };
-const ALLOWED_ORIGINS = [/^app:\/\/obsidian\.md$/, /^capacitor:\/\/localhost$/, /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
+const ALLOWED_ORIGINS = [/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 
-export function createBridge({ cfg = loadConfig(), llm, jobs, speech } = {}) {
+export function createBridge({ cfg = loadConfig(), llm, jobs, speech, notionClient } = {}) {
   const vault = new Vault(cfg.vaultPath, { templateDir: path.join(ROOT, 'vault-template') }).ensure();
   llm = llm || new LLM(cfg);
   speech = speech || new Speech(cfg);
@@ -22,6 +23,12 @@ export function createBridge({ cfg = loadConfig(), llm, jobs, speech } = {}) {
     cfg, vault, llm, jobs,
     saveEngine: (engine) => { try { saveConfigPatch(cfg, { engine }); } catch { cfg.engine = engine; } },
   });
+
+  // ---- Notion second brain (optional) ----
+  if (cfg.notion?.enabled) {
+    try { brain.notion = new NotionSync({ cfg, vault, brain, client: notionClient }); }
+    catch (e) { brain.notionError = e.message; }
+  }
 
   // ---- Live events (Server-Sent Events) to every open front door ----
   const clients = new Set();
@@ -64,6 +71,11 @@ export function createBridge({ cfg = loadConfig(), llm, jobs, speech } = {}) {
       switch (route) {
         case 'GET /api/status':
           return send(res, 200, { ...brain.status(), speech: await speech.status() });
+
+        case 'POST /api/notion/sync':
+          if (!brain.notion) return send(res, 400, { error: 'Notion is not connected. Run "npm run setup".' });
+          await brain.notion.enqueue(() => brain.notion.poll());
+          return send(res, 200, brain.notion.status());
 
         case 'GET /api/events': {
           res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
@@ -159,12 +171,13 @@ export function createBridge({ cfg = loadConfig(), llm, jobs, speech } = {}) {
   return {
     cfg, vault, brain, server,
     listen: (port = cfg.port, host = cfg.host) => new Promise((resolve) => server.listen(port, host, () => resolve(server.address()))),
-    close: () => new Promise((resolve) => { brain.stop(); for (const c of clients) c.end(); clearInterval(keepAlive); server.close(() => resolve()); }),
+    startNotion: () => brain.notion?.start(),
+    close: () => new Promise((resolve) => { brain.stop(); brain.notion?.stop(); for (const c of clients) c.end(); clearInterval(keepAlive); server.close(() => resolve()); }),
   };
 }
 
 function isLoopback(h) { return ['127.0.0.1', 'localhost', '::1'].includes(h); }
-function cleanSource(s) { return ['hud', 'obsidian', 'voice', 'api', 'schedule', 'phone'].includes(s) ? s : 'api'; }
+function cleanSource(s) { return ['hud', 'notion', 'voice', 'api', 'schedule', 'phone'].includes(s) ? s : 'api'; }
 
 function send(res, status, body) {
   if (res.headersSent) return;
@@ -204,6 +217,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const cfg = loadConfig();
   const bridge = createBridge({ cfg });
   bridge.brain.startScheduler();
+  bridge.startNotion()?.then(() => { const n = bridge.brain.notion.status(); console.log(n.ok ? `  ●  Notion second brain connected: ${n.home}` : `  ✘  Notion: ${n.error}`); });
   const addr = await bridge.listen();
   const st = bridge.brain.status();
   const worker = { claude: 'Claude Code', codex: 'Codex', api: `${cfg.models.deep} (API)` }[st.worker] || 'none — run "npm run setup"';
@@ -214,6 +228,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
      Tier 2     ${st.llm ? `${cfg.models.quick} via ${st.quickVia === 'api' ? 'API' : 'Claude Code'}` : 'off (no Anthropic key or Claude Code yet)'}
      Tier 3     ${worker}   (engine: ${cfg.engine})
      Speech     ${cfg.speech.mode}
+     Notion     ${cfg.notion.enabled ? 'connecting…' : 'off (run "npm run setup" to connect your second brain)'}
   Press Ctrl+C to stop.
 `);
   const stop = async () => { await bridge.close(); process.exit(0); };

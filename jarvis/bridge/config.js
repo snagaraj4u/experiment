@@ -42,6 +42,15 @@ export const DEFAULTS = {
       'https://feeds.arstechnica.com/arstechnica/technology-lab',
     ],
   },
+  notion: {
+    // Your second brain in Notion. Set up with "npm run setup".
+    enabled: false,
+    parentPage: '',              // link to the Notion page Jarvis builds inside (shared with your integration)
+    token: '',                   // better kept in .env as NOTION_TOKEN
+    pollSeconds: 15,             // how often Jarvis checks Notion for your edits and Ask Jarvis requests
+    apiVersion: '2022-06-28',    // or '2025-09-03' (data sources)
+    baseUrl: 'https://api.notion.com',
+  },
   schedules: [
     // { "skill": "morning-brief", "at": "07:30", "days": "mon-fri" }
   ],
@@ -74,6 +83,7 @@ export function loadConfig({ file = process.env.JARVIS_CONFIG || path.join(ROOT,
   if (env.JARVIS_TOKEN) cfg.token = env.JARVIS_TOKEN;
   if (env.JARVIS_VAULT) cfg.vaultPath = env.JARVIS_VAULT;
   if (env.JARVIS_ENGINE) cfg.engine = env.JARVIS_ENGINE;
+  if (env.NOTION_TOKEN && !cfg.notion.token) cfg.notion.token = env.NOTION_TOKEN;
   cfg.vaultPath = path.resolve(ROOT, cfg.vaultPath);
   cfg.configFile = file;
   return cfg;

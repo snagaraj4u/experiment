@@ -135,6 +135,14 @@
     $('quickModel').textContent = status.llm ? prettyModel(status.models?.quick) : 'off';
     $('engClaude').setAttribute('aria-pressed', String(status.engine !== 'codex'));
     $('engCodex').setAttribute('aria-pressed', String(status.engine === 'codex'));
+    const n = status.notion || {};
+    $('notionChip').hidden = !n.enabled;
+    if (n.enabled) {
+      if (n.home) $('notionChip').href = n.home; else $('notionChip').removeAttribute('href');
+      $('notionDot').className = `dot ${n.ok ? 'on' : n.error ? 'off' : ''}`;
+      $('notionText').textContent = n.ok ? 'Notion' : n.error ? 'Notion: needs attention' : 'Notion: connecting';
+      $('notionChip').title = n.error || (n.lastSync ? `Second brain in sync · last check ${new Date(n.lastSync).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Open your second brain in Notion');
+    }
   }
   function renderToday() {
     const p = dash.priorities || [];
@@ -207,11 +215,11 @@
         : '<p class="empty">No background jobs yet. Ask for real work, like "research the best AI test tools", or click a skill.</p>';
     } else if (activeTab === 'reports') {
       const r = dash.reports || [];
-      pane.innerHTML = r.length ? `<div class="list">${r.map((x) => `<button data-report="${esc(x.path)}">${esc(x.name)}<br><small>${esc(ago(x.mtime))}</small></button>`).join('')}</div>` : '<p class="empty">Reports from background work appear here.</p>';
+      pane.innerHTML = r.length ? `<div class="list">${r.map((x) => `<div class="row2"><button data-report="${esc(x.path)}">${esc(x.name)}<br><small>${esc(ago(x.mtime))}</small></button>${x.notionUrl ? `<a class="nlink" href="${esc(x.notionUrl)}" target="_blank" rel="noopener">Open in Notion</a>` : ''}</div>`).join('')}</div>` : '<p class="empty">Reports from background work appear here (and in Notion, if connected).</p>';
     } else if (activeTab === 'receipts') {
       const rs = (dash.receipts || []).slice().reverse();
       const by = [1, 2, 3].map((t) => rs.filter((x) => x.tier === t).length); const total = rs.length || 1;
-      pane.innerHTML = rs.length ? `<p class="empty">${rs.length} requests today: ${by[0]} instant, ${by[1]} quick, ${by[2]} background.</p>
+      pane.innerHTML = rs.length ? `<p class="empty">${rs.length} request${rs.length === 1 ? "" : "s"} today: ${by[0]} instant, ${by[1]} quick, ${by[2]} background.</p>
         <div class="tally">${[1, 2, 3].map((t) => `<i style="width:${(by[t - 1] / total) * 100}%;background:var(--t${t})"></i>`).join('')}</div>
         <table class="rc"><tbody>${rs.map((x) => `<tr><td class="n">${esc(x.time)}</td><td><span class="tier t${x.tier}"></span></td><td>${esc(x.text)}<br><small class="empty">${esc(x.reason)} · ${esc(x.engine)}</small></td><td class="n">${x.ms != null ? esc(x.ms < 1000 ? `${x.ms} ms` : `${(x.ms / 1000).toFixed(1)} s`) : ''}</td></tr>`).join('')}</tbody></table>`
         : '<p class="empty">Every request gets a receipt here: tier, engine, time taken.</p>';

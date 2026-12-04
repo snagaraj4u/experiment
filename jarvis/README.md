@@ -1,20 +1,21 @@
 # Jarvis: your personal Agentic OS
 
-Two front doors, one brain, one shared memory. This follows the architecture in the "Agentic OS: how it works" diagram, built here for a QA / Quality Engineering leader.
+Two front doors, one brain, one shared memory, with **Notion as your second brain**. This follows the architecture in the "Agentic OS: how it works" diagram, built here for a QA / Quality Engineering leader.
 
 ```
- You talk or click ──► Web HUD (browser) ─┐                       ┌─► Tier 1  rules + saved data, no AI, instant
-                                          ├─► THE BRIDGE ─► JEV ──┼─► Tier 2  Claude Haiku 5.5, quick answers
- You talk or click ──► Obsidian plugin ───┘   (one brain)  router └─► Tier 3  Claude Code or Codex terminal / skills, in the background
-                                                │                          │
-                                                ▼ reads + records          ▼ saves reports
-                         THE VAULT: plain markdown — daily notes · reports · conversations · receipts · skills
+ You talk or click ──► Web HUD (browser) ──┐                       ┌─► Tier 1  rules + saved data, no AI, instant
+                                           ├─► THE BRIDGE ─► JEV ──┼─► Tier 2  Claude Haiku 5.5, quick answers
+ You type in Notion ──► "Ask Jarvis" inbox ┘   (one brain)  router └─► Tier 3  Claude Code or Codex terminal / skills, in the background
+                                                 │                          │
+                                                 ▼ reads + records          ▼ saves reports
+                  THE VAULT (local markdown)  ⇄  NOTION SECOND BRAIN: Profile · Priorities · Tasks · Daily Notes · Reports · Receipts
 ```
 
 | Piece | What it is | Where |
 |---|---|---|
 | **Web HUD** | The main screen: a live orb you talk to, your priorities and tasks, skills, and terminal tabs for background work | `hud/` (served by the Bridge) |
-| **Obsidian plugin** | The same brain inside Obsidian: orb, dashboard and terminal tabs, plus commands like "Ask Jarvis about this note" | `obsidian-plugin/` |
+| **Notion second brain** | Your memory, organised in Notion: Profile, Priorities, Tasks, Daily Notes, Reports and Receipts. Edit in Notion and Jarvis picks it up within 15 seconds | `bridge/notion-sync.js` |
+| **Ask Jarvis (Notion inbox)** | The second front door: type a request in a Notion row, tick **Send**, and the reply appears in the row. Works from the Notion phone app too | the 💬 Ask Jarvis database in Notion |
 | **The Bridge** | One local server that takes every request from both front doors and streams the results back to both | `bridge/server.js`, `bridge/brain.js` |
 | **JEV router** | Sends each request to the cheapest tier that can handle it: fixed rules first, then a quick model check when unsure | `bridge/router.js` |
 | **Tier 1** | Priorities, tasks, notes, search, today, receipts, switching engines. No AI, answers in milliseconds, costs nothing | `bridge/tiers/tier1.js` |
@@ -23,7 +24,7 @@ Two front doors, one brain, one shared memory. This follows the architecture in 
 | **Claude ⇄ Codex** | Switch which agent does background work, any time, from either front door or by saying "switch to codex" | the Claude/Codex switch in the HUD |
 | **Speech** | Ears and voice. Default: the browser's own (free, nothing to install). Optional: local Whisper + Kokoro servers | `bridge/speech.js` |
 | **Connectors** | Gmail, Calendar, Drive and others come from the connectors you add to Claude Code; Tier 3 jobs can use them | see "Connect Gmail and Calendar" below |
-| **The Vault** | Your memory as plain markdown files. Open it in Obsidian, edit anything | `vault/` (made on first start from `vault-template/`) |
+| **The Vault** | The local working copy of your memory as plain markdown, which every tier reads. Kept in step with Notion | `vault/` (made on first start from `vault-template/`) |
 
 ---
 
@@ -42,22 +43,40 @@ Two front doors, one brain, one shared memory. This follows the architecture in 
    npm install
    npm run setup
    ```
-   Setup asks 7 short questions: the assistant's name, where to keep the vault, and so on. Press Enter to accept each suggestion.
+   Setup asks 7 short questions, including connecting Notion (see below). Press Enter to accept each suggestion.
 3. **Start it:**
    ```
    npm start
    ```
    Open **http://127.0.0.1:7777** in Chrome or Edge. Click the glowing core (or press Space) and talk.
-4. **Tell it about yourself.** Open `vault/Memory/Profile.md` and replace the examples with your own details. Every answer uses this.
+4. **Tell it about yourself.** Open the 👤 **Profile** page inside your Jarvis page in Notion (or `vault/Memory/Profile.md` if you skipped Notion) and replace the examples with your own details. Every answer uses this.
 
 Check that everything is working with `npm run doctor`. It lists anything that still needs fixing.
 
 ### Optional: an Anthropic API key
 Without one, quick answers run through Claude Code on your Claude plan (about 2 to 4 seconds each). With a key they're a little faster, and unclear requests get routed by a model instead of a fixed default. Easiest: run `ant auth login`. Or create a key at platform.claude.com and paste it during `npm run setup` (it's saved to `.env`, which is never committed).
 
-### Optional: Obsidian
-Setup can install the plugin into your vault. Then in Obsidian: **Open folder as vault** → choose the vault folder → **Settings → Community plugins** → enable **Jarvis**. Click the robot icon in the left ribbon.
-Commands (Ctrl/Cmd+P): *Open Jarvis*, *Ask Jarvis…*, *Ask Jarvis about this note (or selection)…*, *Run a Jarvis skill…*, *Capture a note to today*.
+### Connect Notion (your second brain)
+`npm run setup` walks you through it (or run `node bin/jarvis.js notion` any time). It takes about 3 minutes:
+1. Go to **notion.so/profile/integrations** → **New integration** → name it *Jarvis* → choose your workspace → Save. Copy the **Internal Integration Secret**.
+2. In Notion, create an empty page called **Jarvis**.
+3. On that page: **•••** (top right) → **Connections** → add **Jarvis**. Then **•••** → **Copy link**.
+4. Paste the secret and the link when setup asks. The secret is saved in `.env`, never in the config.
+
+On the next `npm start`, Jarvis builds this inside your Jarvis page:
+
+| In Notion | What it's for | Who edits it |
+|---|---|---|
+| 👤 **Profile** | Who you are, your goals, your STAR stories. Jarvis reads it before every answer | **You** |
+| 🎯 **Priorities** | One row per priority, ordered by *Rank* | You, or say "my priorities are: …" |
+| ✅ **Tasks** | Tick *Done* in Notion or say "done: …" to Jarvis: both stay in step | Both |
+| 📅 **Daily Notes** | One page per day; Jarvis adds your notes and a log of what it did | Jarvis (you can add to it) |
+| 📄 **Reports** | Every background report as a full Notion page | Jarvis |
+| 🧾 **Receipts** | One row per request: tier, engine, time taken | Jarvis |
+| 💬 **Ask Jarvis** | Type a request in a new row and tick **Send**. *Status*, *Tier*, *Reply* and, for background work, a *Report* link fill in | You ask, Jarvis answers |
+
+Tip: pin the Jarvis page in Notion's sidebar, and add the Ask Jarvis database to your phone's home screen to use Jarvis away from your desk (your computer must be on with Jarvis running).
+The HUD's **Notion** button opens your second brain, and each report in the HUD has an *Open in Notion* link.
 
 ---
 
@@ -76,6 +95,7 @@ Commands (Ctrl/Cmd+P): *Open Jarvis*, *Ask Jarvis…*, *Ask Jarvis about this no
 | "Prep me for my interview with Stripe on Monday" | 3 | Company research, 12 likely questions with your STAR stories |
 | "Write a test strategy for our payments API" | 3 | A full strategy with a risk table and a 30/60/90 plan |
 | "/deep anything" or "/quick anything" | 3 or 2 | Force a tier |
+| *(in Notion's Ask Jarvis)* any of the above + tick **Send** | any | The reply is written back into the Notion row |
 
 Every request gets a **receipt** (tier, engine, time taken), visible in the HUD's Receipts tab and in `vault/Receipts/`.
 
@@ -116,16 +136,18 @@ Set `"speech": { "mode": "local" }` and run two local servers with OpenAI-compat
 - **Whisper** (ears), for example `speaches` / `faster-whisper-server`, at `http://127.0.0.1:8000/v1/audio/transcriptions`
 - **Kokoro** (voice), for example `Kokoro-FastAPI`, at `http://127.0.0.1:8880/v1/audio/speech`
 
-Local mode also enables the mic inside Obsidian, which has no built-in speech recognition. The HUD also has a **wake word** switch: say "Jarvis, what's on today?" without clicking.
+The HUD also has a **wake word** switch: say "Jarvis, what's on today?" without clicking.
 
 ## Safety
 - The Bridge only listens on your own computer (127.0.0.1). Requests that arrive under another host name or from an unknown website are refused.
-- Set `"token": "something-long"` in `jarvis.config.json` to require a password (open the HUD once as `http://127.0.0.1:7777/?token=…`; put the same token in the Obsidian plugin settings).
+- Set `"token": "something-long"` in `jarvis.config.json` to require a password (open the HUD once as `http://127.0.0.1:7777/?token=…`).
 - Background jobs can read and write files and search the web, but **can't run shell commands** unless you add `Bash` to `allowedTools`. They're told to change nothing in the vault except new reports. Jobs time out after 20 minutes, and you can stop one from its terminal tab.
-- Your API key lives in `.env`, which git ignores.
+- Your API key and Notion secret live in `.env`, which git ignores.
+- Jarvis can only see the Notion pages you share with its integration. It works inside your Jarvis page and nowhere else. Requests from the Ask Jarvis inbox go through the same router and tiers as the HUD, so anyone you share that database with can ask Jarvis to do work on your computer. Keep it private.
 
 ## For tinkerers
-- `npm test` runs the test suite (router, vault, all three tiers, the HTTP bridge and its security checks).
+- `npm test` runs the test suite (router, vault, all three tiers, the HTTP bridge and its security checks, and Notion sync against a fake Notion API in both API versions).
 - `node bin/jarvis.js ask "what are my priorities?"` is a third front door, from the terminal.
-- HTTP API: `POST /api/ask {text, source}`, `GET /api/events` (Server-Sent Events), `GET /api/dashboard`, `POST /api/skills/run`, `GET /api/jobs/:id`, `POST /api/jobs/:id/cancel`, `POST /api/engine`, `GET /api/vault/file?path=`, `GET /api/vault/search?q=`.
+- HTTP API: `POST /api/ask {text, source}`, `GET /api/events` (Server-Sent Events), `GET /api/dashboard`, `POST /api/skills/run`, `GET /api/jobs/:id`, `POST /api/jobs/:id/cancel`, `POST /api/engine`, `GET /api/vault/file?path=`, `GET /api/vault/search?q=`, `POST /api/notion/sync` (sync now).
+- Notion API version: `2022-06-28` by default; set `"notion": { "apiVersion": "2025-09-03" }` to use Notion's newer data-source API.
 - Architecture notes and design decisions: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).

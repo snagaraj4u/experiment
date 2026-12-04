@@ -1,7 +1,7 @@
 {
   "name": "jarvis-agentic-os",
   "version": "1.0.0",
-  "description": "Your personal Agentic OS: two front doors (web HUD + Obsidian plugin), one brain (the Bridge), one shared memory (a markdown vault).",
+  "description": "Your personal Agentic OS: two front doors (web HUD + Notion), one brain (the Bridge), one shared memory (a markdown vault mirrored to your Notion second brain).",
   "type": "module",
   "main": "bridge/server.js",
   "bin": { "jarvis": "bin/jarvis.js" },

@@ -35,11 +35,12 @@ test('foreign Host headers are refused (DNS rebinding)', async () => {
   assert.equal(status, 403);
 });
 
-test('only known origins get CORS; others are refused', async () => {
-  const ok = await fetch(`${base}/api/status`, { headers: { ...H, origin: 'app://obsidian.md' } });
-  assert.equal(ok.headers.get('access-control-allow-origin'), 'app://obsidian.md');
-  const bad = await fetch(`${base}/api/status`, { headers: { ...H, origin: 'https://evil.example' } });
-  assert.equal(bad.status, 403);
+test('only the HUD\'s own origin gets CORS; other sites are refused', async () => {
+  const ok = await fetch(`${base}/api/status`, { headers: { ...H, origin: 'http://127.0.0.1:7777' } });
+  assert.equal(ok.headers.get('access-control-allow-origin'), 'http://127.0.0.1:7777');
+  for (const origin of ['https://evil.example', 'app://obsidian.md']) {
+    assert.equal((await fetch(`${base}/api/status`, { headers: { ...H, origin } })).status, 403);
+  }
 });
 
 test('POST /api/ask runs the full pipeline and SSE broadcasts it', async () => {
@@ -48,7 +49,7 @@ test('POST /api/ask runs the full pipeline and SSE broadcasts it', async () => {
   const reader = sse.body.getReader();
   let seen = '';
   const reading = (async () => { for (;;) { const { value, done } = await reader.read(); if (done) break; seen += new TextDecoder().decode(value); if (seen.includes('event: reply')) break; } })();
-  const res = await fetch(`${base}/api/ask`, { method: 'POST', headers: H, body: JSON.stringify({ text: 'add task: write tests', source: 'obsidian' }) });
+  const res = await fetch(`${base}/api/ask`, { method: 'POST', headers: H, body: JSON.stringify({ text: 'add task: write tests', source: 'notion' }) });
   const j = await res.json();
   assert.equal(j.tier, 1);
   await reading; ctl.abort();

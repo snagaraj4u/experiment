@@ -1,5 +1,5 @@
 // THE BRIDGE's thinking part: one brain for both front doors.
-// Every request — typed or spoken, from the web HUD or from Obsidian — goes through ask().
+// Every request — typed or spoken in the web HUD, or written in Notion's Ask Jarvis inbox — goes through ask().
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -83,6 +83,7 @@ export class Brain extends EventEmitter {
       models: this.cfg.models,
       vault: this.vault.root,
       today: localDate(),
+      notion: this.notion ? this.notion.status() : { enabled: false, error: this.notionError || null },
     };
   }
 
@@ -95,7 +96,7 @@ export class Brain extends EventEmitter {
       today: { path: v.ensureDaily(), text: v.read(v.dailyPath()) },
       jobs: this.jobs.list().slice(0, 20),
       receipts: v.receipts().slice(-30),
-      reports: v.list('Reports').slice(0, 12).map((r) => ({ path: r.path, name: r.name, mtime: r.mtime })),
+      reports: v.list('Reports').slice(0, 12).map((r) => ({ path: r.path, name: r.name, mtime: r.mtime, notionUrl: this.notion?.state.reports?.[r.path] || null })),
       skills: v.skills().map(({ prompt, ...s }) => s),
       conversation: v.recentConversation(12),
     };
